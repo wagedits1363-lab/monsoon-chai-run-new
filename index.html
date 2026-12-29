@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#102c38">
+<title>Monsoon Chai Run</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#102c38;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;touch-action:none}canvas{display:block;width:100vw;height:100dvh}
+#hud{position:fixed;inset:12px 12px auto;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.stat{min-width:72px;padding:8px 11px;border:1.5px solid #9bc6bd99;border-radius:14px;background:#092631db;box-shadow:0 5px 18px #00141a55}
+.stat small{display:block;font-size:10px;font-weight:900;letter-spacing:1.2px;color:#a7d7cd}.stat b{font-size:18px;color:#fff}
+#chaiWrap{position:fixed;top:78px;left:14px;right:14px;height:10px;border:1px solid #d4e6d6;border-radius:9px;background:#18353a;overflow:hidden;pointer-events:none}
+#chaiBar{height:100%;width:100%;background:linear-gradient(90deg,#f3c65b,#ef8c38);transition:width .15s}
+#message{position:fixed;left:10px;right:10px;bottom:112px;text-align:center;color:#f1fbf7;font-size:13px;text-shadow:0 2px 5px #00151c;pointer-events:none}
+#controls{position:fixed;left:0;right:0;bottom:max(17px,env(safe-area-inset-bottom));display:flex;justify-content:space-between;padding:0 6vw;pointer-events:none}
+.ctrl{pointer-events:auto;width:76px;height:76px;border-radius:50%;border:3px solid #c8eee3b5;background:#092c3bd9;color:#fff;font-size:34px;font-weight:800;box-shadow:0 7px 20px #00101877;touch-action:none}
+#screen{position:fixed;inset:0;display:grid;place-items:center;padding:22px;background:linear-gradient(#061923a8,#061923e8);text-align:center}
+.panel{width:min(430px,94vw);border:1px solid #a4d1c766;border-radius:24px;padding:26px 22px;background:linear-gradient(145deg,#173f4a,#0b2733);box-shadow:0 20px 60px #0008}
+h1{margin:0;color:#ffc65b;font-size:clamp(34px,9vw,49px);line-height:.98;letter-spacing:-1px;text-shadow:0 4px #874a22}
+.panel p{color:#e0f1eb;line-height:1.5;margin:15px 0 18px}.play{border:0;border-radius:14px;background:#f5b342;color:#172a2c;padding:14px 25px;font-size:17px;font-weight:950;box-shadow:0 5px #a85e25}.note{font-size:12px;color:#a9c9c4;margin-top:14px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+ <div class="stat"><small>SCORE</small><b id="score">0</b></div>
+ <div class="stat"><small>TIME</small><b id="time">60s</b></div>
+ <div class="stat"><small>TIPS</small><b id="tips">₹0</b></div>
+</div>
+<div id="chaiWrap"><div id="chaiBar"></div></div>
+<div id="message">Dodge traffic & potholes • Collect tips • Keep the chai safe!</div>
+<div id="controls"><button class="ctrl" id="L" aria-label="Steer left">←</button><button class="ctrl" id="R" aria-label="Steer right">→</button></div>
+<div id="screen"><div class="panel"><h1>MONSOON<br>CHAI RUN</h1><p>Rush through a rainy city to deliver hot chai. Dodge cars and potholes, collect tips, and protect your delivery!</p><button class="play" id="play">START DELIVERY</button><div class="note">Use the arrow buttons or A / D keys to steer.</div></div></div>
+<script>
+(()=> {
+const canvas=document.getElementById('c'),g=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+let w=innerWidth,h=innerHeight,dpr=1,active=false,elapsed=0,score=0,tips=0,chai=100,px=0,scroll=0,spawn=0,last=0,items=[],rain=[],held={};
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+function resize(){w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,2);canvas.width=w*dpr;canvas.height=h*dpr;g.setTransform(dpr,0,0,dpr,0,0);rain=Array.from({length:Math.max(35,Math.floor(w*h/9500))},()=>({x:Math.random()*w,y:Math.random()*h,len:10+Math.random()*18,s:5+Math.random()*8}));}
+addEventListener('resize',resize);resize();
+function path(points,fill,stroke){g.beginPath();points.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=2;g.stroke();}}
+function rr(x,y,ww,hh,r,fill,stroke){g.beginPath();g.roundRect(x,y,ww,hh,r);g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1.5;g.stroke();}}
+function tower(x,y,ww,hh,color,depth){g.fillStyle=color;g.fillRect(x,y,ww,hh);path([[x+ww,y],[x+ww+depth,y-9],[x+ww+depth,y+hh-9],[x+ww,y+hh]],'#1b343c');let cols=Math.max(2,Math.floor(ww/20)),rows=Math.max(3,Math.floor(hh/27));for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){let xx=x+6+c*(ww-12)/cols,yy=y+10+r*(hh-18)/rows;g.fillStyle=(r+c)%4===0?'#a7b9a4':'#e8cd82';g.fillRect(xx,yy,Math.max(4,ww/cols-7),Math.max(5,8));g.fillStyle='#263e43';g.fillRect(xx+1,yy+1,Math.max(2,ww/cols-10),2);}}
+function city(){let horizon=h*.36;let sky=g.createLinearGradient(0,0,0,horizon+130);sky.addColorStop(0,'#15394b');sky.addColorStop(.62,'#416b72');sky.addColorStop(1,'#8aa8a0');g.fillStyle=sky;g.fillRect(0,0,w,h);
+const far=[[-.06,.11,.22,.35,'#38545a'],[.13,.06,.18,.40,'#29434b'],[.31,.14,.18,.32,'#456168'],[.48,.04,.2,.42,'#2b4750'],[.69,.12,.19,.34,'#3e5b60'],[.86,.19,.2,.27,'#29434c']];
+far.forEach(a=>tower(a[0]*w,a[1]*h,a[2]*w,a[3]*h,a[4],12));
+let y=horizon+h*.05;
+tower(-w*.07,y,w*.25,h*.30,'#806b5e',12);tower(w*.08,y-h*.04,w*.17,h*.27,'#a17a5d',10);tower(w*.80,y-h*.03,w*.22,h*.31,'#92745f',12);tower(w*.93,y+h*.01,w*.18,h*.29,'#a48a69',10);
+g.fillStyle='#d35c37';g.fillRect(w*.08,y+h*.14,w*.17,7);g.fillRect(w*.82,y+h*.14,w*.17,7);
+g.fillStyle='#f1dfad';g.font='bold 9px sans-serif';g.fillText('CHAI',w*.30,y+h*.01);g.fillText('HOTEL',w*.10,y+h*.19);g.fillText('HOTEL',w*.84,y+h*.19);
+}
+function road(){let top=h*.36,bottom=h*1.05;path([[w*.39,top],[w*.61,top],[w*1.05,bottom],[-w*.05,bottom]],'#24393e');path([[w*.37,top],[w*.39,top],[-w*.08,bottom],[0,bottom]],'#718b7e');path([[w*.61,top],[w*.63,top],[w*1.08,bottom],[w,bottom]],'#718b7e');
+for(let i=0;i<12;i++){let z=(i/12+scroll)%1,y=top+Math.pow(z,1.7)*(bottom-top),wide=2+z*23;g.fillStyle='#c4c9a9';g.fillRect(w/2-wide,y,wide*2,Math.max(2,z*5));}
+for(let i=0;i<8;i++){let z=(i/8+scroll*.72)%1,y=top+Math.pow(z,1.7)*(bottom-top),x=w/2+Math.sin(i*7.4)*w*.20*z;g.fillStyle='#425a5a';g.beginPath();g.ellipse(x,y,5+z*23,2+z*7,0,0,Math.PI*2);g.fill();g.strokeStyle='#879b8d';g.stroke();}}
+function car(o){let s=o.y/h,ww=o.w*(.75+s*.65),hh=o.h*(.75+s*.6);g.save();g.translate(o.x,o.y);g.fillStyle='#101e22';g.beginPath();g.ellipse(0,hh*.48,ww*.62,hh*.18,0,0,Math.PI*2);g.fill();rr(-ww/2,-hh/2,ww,hh*.92,Math.max(4,ww*.12),o.color,'#15292f');path([[-ww*.32,-hh*.39],[ww*.30,-hh*.39],[ww*.22,-hh*.04],[-ww*.22,-hh*.04]],'#a8c5c2');g.fillStyle='#ffd078';g.fillRect(-ww*.42,hh*.2,ww*.14,hh*.1);g.fillRect(ww*.28,hh*.2,ww*.14,hh*.1);g.restore();}
+function scooter(){let x=w/2+px*w*.26,y=h*.79,s=Math.min(w/390,1.15);g.save();g.translate(x,y);g.scale(s,s);g.fillStyle='#101e23';g.beginPath();g.ellipse(0,42,35,10,0,0,Math.PI*2);g.fill();g.fillStyle='#111b20';g.beginPath();g.ellipse(0,21,10,24,0,0,Math.PI*2);g.ellipse(0,-20,10,22,0,0,Math.PI*2);g.fill();g.fillStyle='#f1a82f';g.beginPath();g.moveTo(-30,8);g.quadraticCurveTo(-25,-13,-12,-17);g.lineTo(17,-17);g.quadraticCurveTo(31,-8,31,10);g.lineTo(19,28);g.lineTo(-20,28);g.closePath();g.fill();g.strokeStyle='#b9d0c8';g.lineWidth=4;g.beginPath();g.moveTo(-19,-12);g.lineTo(-24,-28);g.lineTo(22,-28);g.lineTo(18,-12);g.stroke();g.fillStyle='#f0b17d';g.beginPath();g.arc(0,-60,15,0,Math.PI*2);g.fill();g.fillStyle='#18282f';g.beginPath();g.arc(0,-67,15,Math.PI,Math.PI*2);g.fill();g.fillRect(-15,-67,30,7);rr(25,-27,18,28,5,'#f4b941','#fff0b0');g.fillStyle='#fff3ce';g.fillRect(29,-22,10,5);g.restore();}
+function drawHud(){ $('score').textContent=score;$('time').textContent=Math.max(0,60-Math.floor(elapsed))+'s';$('tips').textContent='₹'+tips;$('chaiBar').style.width=chai+'%';}
+function spawnItem(){let r=Math.random(),type=r<.20?'tip':r<.58?'pothole':'car';items.push({type,x:w/2+(Math.random()-.5)*w*.46,y:h*.38,w:24+Math.random()*16,h:19+Math.random()*14,color:['#b94e3b','#397b83','#d1a04f','#526c8b'][Math.floor(Math.random()*4)],speed:.48+Math.random()*.23,hit:false});}
+function end(){active=false;$('screen').style.display='grid';$('screen').querySelector('h1').innerHTML='DELIVERY<br>COMPLETE';$('screen').querySelector('p').textContent=`Final score: ${score} • Tips: ₹${tips} • Chai remaining: ${Math.round(chai)}%`;$('play').textContent='PLAY AGAIN';}
+function update(dt){if(!active)return;elapsed+=dt;if(elapsed>=60||chai<=0){end();return;}let steer=(held.left?-1:0)+(held.right?1:0);px=clamp(px+steer*dt*1.9,-1.05,1.05);scroll=(scroll+dt*.46)%1;spawn-=dt;if(spawn<=0){spawnItem();spawn=.62+Math.random()*.62;}
+for(let o of items){o.y+=dt*h*o.speed;if(!o.hit&&o.y>h*.75-24&&o.y<h*.82+20&&Math.abs(o.x-(w/2+px*w*.26))<o.w*.6+24){o.hit=true;if(o.type==='tip'){tips+=10;score+=100}else{chai=Math.max(0,chai-(o.type==='car'?17:11));score=Math.max(0,score-25);}}}
+items=items.filter(o=>o.y<h+65&&!o.hit);rain.forEach(r=>{r.y+=r.s*dt*12;r.x-=r.s*dt*2;if(r.y>h){r.y=-20;r.x=Math.random()*w;}});drawHud();}
+function render(){g.clearRect(0,0,w,h);city();road();items.sort((a,b)=>a.y-b.y).forEach(o=>{if(o.type==='car')car(o);else if(o.type==='tip'){let rad=8+o.y/h*6;g.fillStyle='#f6c55e';g.beginPath();g.arc(o.x,o.y,rad,0,Math.PI*2);g.fill();g.fillStyle='#61451d';g.font='bold 11px sans-serif';g.fillText('₹',o.x-3,o.y+4);}else{g.fillStyle='#152a2e';g.beginPath();g.ellipse(o.x,o.y,o.w*.7,o.h*.25,0,0,Math.PI*2);g.fill();g.strokeStyle='#91a497';g.stroke();}});scooter();rain.forEach(r=>{g.strokeStyle='rgba(218,240,234,.48)';g.lineWidth=1.2;g.beginPath();g.moveTo(r.x,r.y);g.lineTo(r.x-4,r.y+r.len);g.stroke();});}
+function frame(t){let dt=Math.min(.04,(t-last)/1000||0);last=t;update(dt);render();requestAnimationFrame(frame);}requestAnimationFrame(frame);
+function bind(id,dir){let el=$(id);el.addEventListener('pointerdown',e=>{e.preventDefault();held[dir]=true;el.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,()=>held[dir]=false));}
+bind('L','left');bind('R','right');addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a')held.left=true;if(e.key==='ArrowRight'||e.key.toLowerCase()==='d')held.right=true;});addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a')held.left=false;if(e.key==='ArrowRight'||e.key.toLowerCase()==='d')held.right=false;});
+$('play').onclick=()=>{elapsed=0;score=0;tips=0;chai=100;px=0;scroll=0;spawn=.3;items=[];active=true;$('screen').style.display='none';drawHud();};
+})();
+</script>
+</body>
+</html>
